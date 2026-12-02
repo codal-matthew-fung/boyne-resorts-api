@@ -1,0 +1,685 @@
+openapi: 3.0.4
+info:
+  title: SalesAPI (POC subset)
+  version: '2.23.0'
+  description: >
+    Subset of the Axess SalesAPI v2.23.0 used by the Codal POC: authentication and read-only
+    customer lookups. Copied from the developer portal document supplied to Codal. Operations
+    outside this subset (groups, addresses, products, carts, orders) are intentionally left out.
+    Schemas are trimmed to the fields the POC reads; deprecated fields are omitted.
+servers:
+  - url: https://aic.us.cloud.hosted.ax/ai/sales/
+paths:
+  /auth/token:
+    post:
+      tags:
+        - Authentication
+      operationId: GetAuthToken
+      description: >
+        Exchanges client ID and client secret for an access token. The token lasts 24 hours.
+        This endpoint is public, so it carries no bearer token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetAuthTokenWithTenantCodeRequest'
+      responses:
+        '200':
+          description: User gets the access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetAuthTokenResponse'
+        '422':
+          description: Login failed.
+        default:
+          description: Internal Server Error.
+
+  /api/v2/customers:
+    get:
+      tags:
+        - Customers
+      operationId: GetCustomers
+      summary: List customers
+      description: >
+        Paged list of customers. The Email filter is an exact, case-insensitive match.
+        UpdateData defaults to true when omitted; the POC always sends false so reads
+        do not trigger provider refreshes.
+      parameters:
+        - name: Email
+          in: query
+          description: Filter by an exact email address (case-insensitive) held by the customer.
+          schema:
+            type: string
+            maxLength: 50
+        - name: UpdateData
+          in: query
+          description: When true, refresh the customer's data from the configured providers first.
+          schema:
+            type: boolean
+        - name: PageNumber
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+        - name: PageSize
+          in: query
+          description: Maximum number of customers per page (1-100).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomersResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/HttpValidationProblemDetails'
+
+  /api/v2/customers/{customerId}:
+    get:
+      tags:
+        - Customers
+      operationId: GetCustomer
+      summary: Get a customer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: UpdateData
+          in: query
+          description: When true, refresh the customer's data from the configured providers first.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '400':
+          description: Validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/HttpValidationProblemDetails'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: apiKey
+      name: Authorization
+      in: header
+      description: 'Value: Bearer <access token from POST /auth/token>'
+  schemas:
+    GetAuthTokenWithTenantCodeRequest:
+      type: object
+      required:
+        - client_id
+        - client_secret
+        - scope
+      properties:
+        grant_type:
+          type: string
+          pattern: '^(client_credentials)$'
+          default: client_credentials
+        client_id:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: Client id, usually the user's email.
+        client_secret:
+          type: string
+          minLength: 2
+          maxLength: 50
+        scope:
+          $ref: '#/components/schemas/TenantCodeType'
+
+    GetAuthTokenResponse:
+      type: object
+      required:
+        - access_token
+      properties:
+        access_token:
+          type: string
+        tenant_id:
+          type: string
+          nullable: true
+        base_url:
+          type: string
+
+    TenantCodeType:
+      type: string
+      minLength: 2
+      maxLength: 30
+      pattern: '^[a-zA-Z0-9]{1}([a-zA-Z0-9_\-]){0,}[a-zA-Z0-9]{1}$'
+
+    CustomersResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerResponse'
+
+    CustomerResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        customerNumber:
+          type: string
+          nullable: true
+        customerType:
+          $ref: '#/components/schemas/CustomerType'
+        person:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/PersonResponse'
+        company:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/CompanyResponse'
+        externalId:
+          type: string
+          nullable: true
+        providerCustomerId:
+          type: string
+          format: uuid
+          nullable: true
+        photoId:
+          type: string
+          format: uuid
+          nullable: true
+        photoUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        created:
+          type: string
+          format: date-time
+        linkedCustomersCount:
+          type: integer
+          format: int32
+        externalData:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ExternalDataResponse'
+        addresses:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/AddressResponse'
+        emails:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/EmailResponse'
+        phones:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/PhoneResponse'
+        additionalData:
+          type: object
+          additionalProperties:
+            type: string
+
+    CustomerType:
+      type: string
+      enum:
+        - NATURAL
+        - LEGAL
+
+    PersonResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        middleName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        # Documented as YYYY-MM-DD, but typed date-time in the source spec. See test report finding H4.
+        dateOfBirth:
+          type: string
+          format: date-time
+        gender:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/GenderType'
+        shoeSize:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/ShoeSizeResponse'
+        bodyMeasurements:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/BodyMeasurementsResponse'
+        externalId:
+          type: string
+          nullable: true
+        salutation:
+          type: string
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        titleSuffix:
+          type: string
+          nullable: true
+        communicationLanguageCode:
+          type: string
+          nullable: true
+        nationality:
+          type: string
+          nullable: true
+        allergies:
+          type: string
+          nullable: true
+        medicalConditions:
+          type: string
+          nullable: true
+        skierType:
+          type: string
+          nullable: true
+        skillLevel:
+          type: string
+          nullable: true
+        emergencyContacts:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/EmergencyContactResponse'
+
+    GenderType:
+      type: string
+      nullable: true
+      enum:
+        - MALE
+        - FEMALE
+        - OTHER
+
+    ShoeSizeResponse:
+      type: object
+      properties:
+        lengthMm:
+          type: integer
+          format: int32
+        system:
+          $ref: '#/components/schemas/ShoeSizeSystem'
+        preferredSystem:
+          $ref: '#/components/schemas/ShoeSizeSystem'
+        label:
+          type: string
+        isExact:
+          type: boolean
+
+    ShoeSizeSystem:
+      type: string
+      nullable: true
+      enum:
+        - EU
+        - UK
+        - US
+        - JP
+        - CN
+        - RU
+        - MP
+        - KO
+        - AR
+
+    BodyMeasurementsResponse:
+      type: object
+      properties:
+        heightMm:
+          type: integer
+          format: int32
+        weightGrams:
+          type: integer
+          format: int32
+        preferredSystem:
+          $ref: '#/components/schemas/BodyMeasurementSystem'
+        heightCm:
+          type: integer
+          format: int32
+        weightKg:
+          type: integer
+          format: int32
+        heightFeet:
+          type: integer
+          format: int32
+        heightInches:
+          type: integer
+          format: int32
+        weightLbs:
+          type: integer
+          format: int32
+
+    BodyMeasurementSystem:
+      type: string
+      nullable: true
+      enum:
+        - METRIC
+        - IMPERIAL
+
+    EmergencyContactResponse:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        customerNumber:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+        photoId:
+          type: string
+          format: uuid
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        dateOfBirth:
+          type: string
+          format: date-time
+          nullable: true
+        phone:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/PhoneResponse'
+        email:
+          type: string
+          nullable: true
+
+    CompanyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        tradingName:
+          type: string
+          nullable: true
+        externalId:
+          type: string
+          nullable: true
+        communicationLanguageCode:
+          type: string
+          nullable: true
+        vatNumber:
+          type: string
+          nullable: true
+        vatScheme:
+          type: string
+          nullable: true
+        vatIsoCountryCode:
+          type: string
+          nullable: true
+        businessRegistryNumber:
+          type: string
+          nullable: true
+        businessRegistryScheme:
+          type: string
+          nullable: true
+        iban:
+          type: string
+          nullable: true
+        bic:
+          type: string
+          nullable: true
+        bankAccountNumber:
+          type: string
+          nullable: true
+        bankAccountId:
+          type: string
+          nullable: true
+        contactPersons:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ContactPersonResponse'
+
+    ContactPersonResponse:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        customerNumber:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+        photoId:
+          type: string
+          format: uuid
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        dateOfBirth:
+          type: string
+          format: date-time
+          nullable: true
+        phone:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/PhoneResponse'
+        email:
+          type: string
+          nullable: true
+
+    EmailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        emailType:
+          type: string
+          nullable: true
+          description: One of PRIVATE, WORK, BILLING, OTHER.
+        isPrimary:
+          type: boolean
+        verificationDate:
+          type: string
+          format: date-time
+          nullable: true
+
+    PhoneResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        isoCountryCode:
+          type: string
+          nullable: true
+        phoneNumber:
+          type: string
+          nullable: true
+        phoneType:
+          type: string
+          nullable: true
+          description: One of PRIVATE, WORK, OTHER.
+        isMobile:
+          type: boolean
+          nullable: true
+        isPrimary:
+          type: boolean
+        verificationDate:
+          type: string
+          format: date-time
+          nullable: true
+
+    AddressResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        streetLine1:
+          type: string
+          nullable: true
+        streetLine2:
+          type: string
+          nullable: true
+        streetLine3:
+          type: string
+          nullable: true
+        sublocality:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        postalCode:
+          type: string
+          nullable: true
+        isoCountryCode:
+          type: string
+          nullable: true
+        addressType:
+          $ref: '#/components/schemas/AddressType'
+        isShippingAddress:
+          type: boolean
+          nullable: true
+        isBillingAddress:
+          type: boolean
+          nullable: true
+        phoneNumber:
+          type: string
+          nullable: true
+        isPhoneNumberMobile:
+          type: boolean
+          nullable: true
+        providerCustomerAddressId:
+          type: string
+          format: uuid
+          nullable: true
+
+    AddressType:
+      type: string
+      nullable: true
+      enum:
+        - PRIMARY
+        - SECONDARY
+        - WORKPLACE
+        - PICKUP
+
+    ExternalDataResponse:
+      type: object
+      properties:
+        externalId:
+          type: string
+        source:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+          nullable: true
+        instance:
+          type: string
+          nullable: true
+
+    HttpValidationProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+          nullable: true
+        instance:
+          type: string
+          nullable: true
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+security:
+  - BearerAuth: []
