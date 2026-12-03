@@ -33,7 +33,7 @@ async function main(): Promise<void> {
       axessBaseUrl: config.AXESS_BASE_URL,
       tenantCode: config.AXESS_TENANT_CODE,
     },
-    `boyne-resorts-apis ready on http://127.0.0.1:${config.PORT} (docs at /docs)`,
+    `boyne-resorts-api ready on http://127.0.0.1:${config.PORT} (docs at /docs)`,
   );
 }
 

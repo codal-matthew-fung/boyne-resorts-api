@@ -1,5 +1,5 @@
 {
-  "name": "boyne-resorts-apis",
+  "name": "boyne-resorts-api",
   "version": "1.0.0",
   "description": "API layer between the Boyne frontend and third parties (Axess and others)",
   "private": true,
